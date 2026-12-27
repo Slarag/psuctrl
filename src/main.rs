@@ -2,10 +2,18 @@ mod powersupply;
 
 use clap::Parser;
 use powersupply::{Hsc3302, PowerSupply};
+use std::process::exit;
 
 #[derive(Parser)]
+#[command(version, about, long_about = None)]
 struct Cli {
-    #[arg()]
+    #[arg(
+        long,
+        short,
+        help = "The serial port to use",
+        required = false,
+        default_value = ""
+    )]
     port: String,
 
     #[command(subcommand)]
@@ -14,31 +22,79 @@ struct Cli {
 
 #[derive(clap::Subcommand)]
 enum Commands {
+    #[command(about = "Switch the power supply on")]
     SwitchOn,
+    #[command(about = "Switch the power supply off")]
     SwitchOff,
+    #[command(about = "Check if the power supply is on")]
     IsOn,
+    #[command(about = "Get the preset voltage")]
     GetPresetVoltage,
+    #[command(about = "Get the preset current")]
     GetPresetCurrent,
+    #[command(about = "Get the actual voltage")]
     GetActualVoltage,
+    #[command(about = "Get the actual current")]
     GetActualCurrent,
+    #[command(about = "Get the maximum voltage")]
     GetMaximumVoltage,
+    #[command(about = "Get the maximum current")]
     GetMaximumCurrent,
+    #[command(about = "Get the currently active mode (CC/CV)")]
     GetMode,
+    #[command(about = "Set the preset voltage")]
     SetVoltage {
-        #[arg()]
+        #[arg(help = "The voltage to be set")]
         voltage: f32,
     },
+    #[command(about = "Set the preset current")]
     SetCurrent {
-        #[arg()]
+        #[arg(help = "The current to be set")]
         current: f32,
     },
+}
+
+fn create_psu(args: &Cli) -> Hsc3302 {
+    if !args.port.is_empty() {
+        return Hsc3302::new(args.port.as_str());
+    }
+
+    let mut hsc3302_ports: Vec<String> = vec![];
+    match serialport::available_ports() {
+        Ok(ports) => {
+            for p in ports {
+                match p.port_type {
+                    serialport::SerialPortType::UsbPort(info) => {
+                        if (info.vid == 0x10c4) && (info.pid == 0xea60) {
+                            hsc3302_ports.push(p.port_name);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        Err(e) => {
+            eprintln!("{:?}", e);
+            eprintln!("Error listing serial ports");
+            exit(1);
+        }
+    };
+    if hsc3302_ports.len() == 0 {
+        eprintln!("No HSC3302 found");
+        exit(1);
+    }
+    if hsc3302_ports.len() > 1 {
+        eprintln!("More than one HSC3302 found. Please specify the port with --port");
+        exit(1);
+    }
+    println!("Using HSC-3302 on {}", &hsc3302_ports[0]);
+    Hsc3302::new(&hsc3302_ports[0])
 }
 
 fn main() {
     let args = Cli::parse();
 
-    println!("port: {:?}", args.port);
-    let mut psu = Hsc3302::new(args.port.as_str());
+    let mut psu = create_psu(&args);
 
     match &args.command {
         Some(Commands::SwitchOn) => {
