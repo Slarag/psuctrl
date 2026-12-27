@@ -11,6 +11,7 @@ pub enum PsuMode {
 pub enum PsuError {
     WriteError,
     InvalidResponse,
+    InvalidValue,
 }
 
 impl From<std::num::ParseFloatError> for PsuError {
@@ -42,6 +43,10 @@ pub trait PowerSupply {
 
 pub struct Hsc3302 {
     port: Box<dyn serialport::SerialPort>,
+    min_voltage: f32,
+    max_voltage: f32,
+    min_current: f32,
+    max_current: f32,
 }
 
 impl Hsc3302 {
@@ -50,7 +55,17 @@ impl Hsc3302 {
             .timeout(Duration::from_millis(1000))
             .open()
             .expect("Failed to open port");
-        Hsc3302 { port }
+        let mut psu = Hsc3302 {
+            port,
+            min_voltage: 0.0,
+            max_voltage: 0.0,
+            min_current: 0.0,
+            max_current: 0.0,
+        };
+        let (max_voltage, max_current) = psu.get_maximum_values().unwrap();
+        psu.max_voltage = max_voltage;
+        psu.max_current = max_current;
+        psu
     }
 
     fn read_line(&mut self) -> String {
@@ -149,6 +164,9 @@ impl PowerSupply for Hsc3302 {
     }
 
     fn set_preset_voltage(&mut self, voltage: f32) -> Result<(), PsuError> {
+        if self.min_voltage > voltage || voltage > self.max_voltage {
+            return Err(PsuError::InvalidValue);
+        }
         let cmd = format!("VOLT{:03.0}", voltage * 10.0);
         self.run_write_command(&cmd)
     }
@@ -166,6 +184,9 @@ impl PowerSupply for Hsc3302 {
     }
 
     fn set_preset_current(&mut self, current: f32) -> Result<(), PsuError> {
+        if self.min_current > current || current > self.max_current {
+            return Err(PsuError::InvalidValue);
+        }
         let cmd = format!("CURR{:03.0}", current * 10.0);
         self.run_write_command(&cmd)
     }
