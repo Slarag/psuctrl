@@ -24,6 +24,8 @@ enum Event {
 }
 
 pub fn run_ui() {
+    let ui = MainWindow::new().expect("GUI ERROR");
+    let weak_ui = ui.as_weak();
     let (command_tx, command_rx) = mpsc::channel::<Command>();
     let (event_tx, event_rx) = mpsc::channel::<Event>();
 
@@ -34,15 +36,39 @@ pub fn run_ui() {
             match command_rx.recv_timeout(Duration::from_millis(200)) {
                 Ok(command) => match command {
                     Command::Connect(port_name) => {
-                        supply = None;
-                        println!("Connecting to {}", port_name);
-                        let mut psu = Hcs33xx::new(&port_name);
-                        let limits = psu.get_limits();
-                        if let Ok(limits) = limits {
-                            supply = Some(Box::new(psu));
-                            let _ = event_tx.send(Event::Connected(port_name));
-                            let _ = event_tx.send(Event::Limits(limits));
+                        // Disconnect if already connected
+                        if !supply.is_some() {
+                            supply = None;
+                            let _ = event_tx.send(Event::Disconnected);
                         }
+
+                        if port_name.is_empty() {
+                            let _ = event_tx.send(
+                                // Event::Error(e.to_string().into())
+                                Event::Error("No port specified.".to_string().into())
+                            );
+                            continue;
+                        }
+
+                        println!("Connecting to {}", port_name);
+                        match Hcs33xx::new(&port_name) {
+                            Ok(mut psu) => {
+                                let limits = psu.get_limits();
+                                if let Ok(limits) = limits {
+                                    supply = Some(Box::new(psu));
+                                    let _ = event_tx.send(Event::Connected(port_name));
+                                    let _ = event_tx.send(Event::Limits(limits));
+                                } else {
+                                    let _ = event_tx.send(
+                                        Event::Error("Could not connect PSU.".to_string().into())
+                                    );
+                                }
+                            }
+                            Err(_) => {
+                                let _ = event_tx.send(Event::Error("Could not connect PSU.".to_string().into()));
+                            }
+                        }
+
                     }
 
                     Command::Disconnect => {
@@ -58,17 +84,23 @@ pub fn run_ui() {
                                     if voltage < limits.min_voltage || voltage > limits.max_voltage {
                                         let _ = event_tx.send(Event::Error("Voltage out of range.".to_string().into()));
                                     } else {
-                                        if let Err(e) = ps.set_preset_voltage(voltage) {
+                                        if let Err(_e) = ps.set_preset_voltage(voltage) {
                                             let _ = event_tx.send(
                                                 // Event::Error(e.to_string().into())
                                                 Event::Error("Could not set voltage.".to_string().into())
                                             );
+                                            // Disconnect
+                                            supply = None;
+                                            let _ = event_tx.send(Event::Disconnected);
                                         }
                                     }
                                 }
-                                Err(e) => {
+                                Err(_e) => {
                                     // let _ = event_tx.send(Event::Error(e.to_string().into()));
                                     let _ = event_tx.send(Event::Error("Error reading limits.".to_string().into()));
+                                    // Disconnect
+                                    supply = None;
+                                    let _ = event_tx.send(Event::Disconnected);
                                 }
                             }
                         }
@@ -80,18 +112,28 @@ pub fn run_ui() {
                                 Ok(limits) => {
                                     if current < limits.min_current || current > limits.max_current {
                                         let _ = event_tx.send(Event::Error("Current out of range.".to_string().into()));
+                                        // Disconnect
+                                        supply = None;
+                                        let _ = event_tx.send(Event::Disconnected);
                                     } else {
-                                        if let Err(e) = ps.set_preset_current(current) {
+                                        if let Err(_e) = ps.set_preset_current(current) {
                                             let _ = event_tx.send(
                                                 // Event::Error(e.to_string().into())
                                                 Event::Error("Could not set current.".to_string().into())
+
                                             );
+                                            // Disconnect
+                                            supply = None;
+                                            let _ = event_tx.send(Event::Disconnected);
                                         }
                                     }
                                 }
-                                Err(e) => {
+                                Err(_e) => {
                                     // let _ = event_tx.send(Event::Error(e.to_string().into()));
-                                    let _ = event_tx.send(Event::Error("Error reading limits.".to_string().into()));
+                                    let _ = event_tx.send(Event::Error("Error while reading limits from PSU.".to_string().into()));
+                                    // Disconnect
+                                    supply = None;
+                                    let _ = event_tx.send(Event::Disconnected);
                                 }
                             }
                         }
@@ -105,9 +147,12 @@ pub fn run_ui() {
                                 let _ = event_tx.send(Event::Measurement(measurement));
                                 let _ = event_tx.send(Event::Preset(preset));
                             }
-                            (Err(e), _) | (_, Err(e)) => {
+                            (Err(_), _) | (_, Err(_)) => {
                                 // let _ = event_tx.send(Event::Error(e.to_string().into()));
-                                let _ = event_tx.send(Event::Error("Error occurred".to_string().into()));
+                                let _ = event_tx.send(Event::Error("Error while reading from PSU.".to_string().into()));
+                                // Disconnect
+                                supply = None;
+                                let _ = event_tx.send(Event::Disconnected);
                             }
                         }
                     }
@@ -120,10 +165,6 @@ pub fn run_ui() {
             }
         }
     });
-
-    let ui = MainWindow::new().expect("GUI ERROR");
-
-    let weak_ui = ui.as_weak();
 
     thread::spawn(move || {
         while let Ok(event) = event_rx.recv() {

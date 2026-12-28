@@ -5,6 +5,7 @@ use std::time::Duration;
 use crate::powersupplies::base::{PsuMeasurement, PowerSupply, PsuPreset, PsuLimits};
 use crate::powersupplies::hcs33xx_helpers::{parse_actual_values, parse_max, parse_preset};
 use crate::powersupplies::{PsuError, PsuMode};
+use crate::powersupplies::PsuError::TransportError;
 // use std::io::{Read, Write};
 
 pub struct Hcs33xx {
@@ -13,20 +14,20 @@ pub struct Hcs33xx {
 }
 
 impl Hcs33xx {
-    pub fn new(port_name: &str) -> Hcs33xx {
+    pub fn new(port_name: &str) -> Result<Hcs33xx, PsuError> {
         let port = serialport::new(port_name, 9_600)
             .timeout(Duration::from_millis(1000))
-            .open()
-            .expect("Failed to open port");
+            .open()?;
+            // .expect("Failed to open port");
         let mut psu = Hcs33xx {
             port,
             limits: None,
         };
-        psu.limits = Some(psu.get_limits().unwrap());
-        psu
+        psu.limits = Some(psu.get_limits()?);
+        Ok(psu)
     }
 
-    fn read_line(&mut self) -> String {
+    fn read_line(&mut self) -> Result<String, PsuError> {
         let mut response = Vec::new();
         let mut serial_buf = [0u8; 1];
         loop {
@@ -44,27 +45,27 @@ impl Hcs33xx {
                     break;
                 }
                 // Err(e) => return Err(e.into()),
-                Err(_) => todo!(),
+                Err(_) => return Err(TransportError)
             }
         }
         let response = String::from_utf8(response).unwrap();
         println!("->: {}", &response);
-        response
+        Ok(response)
     }
 
     fn send_command(&mut self, command: &str) -> Result<(), PsuError> {
-        self.port.clear(serialport::ClearBuffer::Input).unwrap();
+        self.port.clear(serialport::ClearBuffer::Input)?;
         println!("CMD: {}", &command);
         match self.port.write(format!("{}\r", command).as_bytes()) {
             Ok(_) => Ok(()),
-            Err(_) => Err(PsuError::WriteError),
+            Err(_) => Err(PsuError::TransportError),
         }
     }
 
     fn run_command(&mut self, command: &str) -> Result<String, PsuError> {
         self.send_command(command)?;
-        let value = self.read_line();
-        let ack = self.read_line();
+        let value = self.read_line()?;
+        let ack = self.read_line()?;
         match ack.as_str() {
             "OK" => Ok(value),
             _ => Err(PsuError::InvalidResponse),
@@ -73,7 +74,7 @@ impl Hcs33xx {
 
     fn run_write_command(&mut self, command: &str) -> Result<(), PsuError> {
         self.send_command(command)?;
-        let ack = self.read_line();
+        let ack = self.read_line()?;
         match ack.as_str() {
             "OK" => Ok(()),
             _ => Err(PsuError::InvalidResponse),

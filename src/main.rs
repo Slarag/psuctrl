@@ -2,7 +2,7 @@ mod cli;
 mod controller;
 mod powersupplies;
 
-use crate::powersupplies::find_hcs33xx_serialport;
+use crate::powersupplies::{find_hcs33xx_serialport, PsuError};
 use clap::Parser;
 use crate::cli::{Cli, Commands};
 use crate::powersupplies::{Hcs33xx, PowerSupply};
@@ -10,7 +10,7 @@ use slint::{SharedString};
 use std::process::exit;
 use crate::controller::run_ui;
 
-fn create_psu(args: &Cli) -> Hcs33xx {
+fn create_psu(args: &Cli) -> Result<Hcs33xx, PsuError> {
     match args.port.is_empty() {
         false => Hcs33xx::new(args.port.as_str()),
         true => {
@@ -39,60 +39,62 @@ fn main() {
     let args = Cli::parse();
 
     if let Some(command) = &args.command {
-        let mut psu = create_psu(&args);
-
-        match command {
-            Commands::SwitchOn => {
-                psu.switch_on().unwrap();
+        if let Ok(mut psu) = create_psu(&args) {
+            match command {
+                Commands::SwitchOn => {
+                    psu.switch_on().unwrap();
+                }
+                Commands::SwitchOff => {
+                    psu.switch_off().unwrap();
+                }
+                Commands::IsOn => {
+                    match psu.is_on().unwrap() {
+                        true => println!("ON"),
+                        false => println!("OFF"),
+                    };
+                }
+                Commands::GetPresetVoltage => {
+                    let voltage = psu.get_preset_voltage().unwrap();
+                    println!("{:.2}V", voltage);
+                }
+                Commands::GetPresetCurrent => {
+                    let voltage = psu.get_preset_current().unwrap();
+                    println!("{:.2}A", voltage);
+                }
+                Commands::GetActualVoltage => {
+                    let voltage = psu.get_actual_voltage().unwrap();
+                    println!("{:.2}V", voltage);
+                }
+                Commands::GetActualCurrent => {
+                    let voltage = psu.get_actual_current().unwrap();
+                    println!("{:.2}A", voltage);
+                }
+                Commands::GetMaximumVoltage => {
+                    let voltage = psu.get_limits().unwrap().max_voltage;
+                    println!("{:.2}V", voltage);
+                }
+                Commands::GetMaximumCurrent => {
+                    let current = psu.get_limits().unwrap().max_current;
+                    println!("{:.2}A", current);
+                }
+                Commands::GetMode => {
+                    match psu.get_active_mode().unwrap() {
+                        powersupplies::PsuMode::ConstantVoltage => println!("ConstantVoltage"),
+                        powersupplies::PsuMode::ConstantCurrent => println!("ConstantCurrent"),
+                    };
+                }
+                Commands::SetVoltage { voltage } => {
+                    psu.set_preset_voltage(*voltage).unwrap();
+                }
+                Commands::SetCurrent { current } => {
+                    psu.set_preset_current(*current).unwrap();
+                }
             }
-            Commands::SwitchOff => {
-                psu.switch_off().unwrap();
-            }
-            Commands::IsOn => {
-                match psu.is_on().unwrap() {
-                    true => println!("ON"),
-                    false => println!("OFF"),
-                };
-            }
-            Commands::GetPresetVoltage => {
-                let voltage = psu.get_preset_voltage().unwrap();
-                println!("{:.2}V", voltage);
-            }
-            Commands::GetPresetCurrent => {
-                let voltage = psu.get_preset_current().unwrap();
-                println!("{:.2}A", voltage);
-            }
-            Commands::GetActualVoltage => {
-                let voltage = psu.get_actual_voltage().unwrap();
-                println!("{:.2}V", voltage);
-            }
-            Commands::GetActualCurrent => {
-                let voltage = psu.get_actual_current().unwrap();
-                println!("{:.2}A", voltage);
-            }
-            Commands::GetMaximumVoltage => {
-                let voltage = psu.get_limits().unwrap().max_voltage;
-                println!("{:.2}V", voltage);
-            }
-            Commands::GetMaximumCurrent => {
-                let current = psu.get_limits().unwrap().max_current;
-                println!("{:.2}A", current);
-            }
-            Commands::GetMode => {
-                match psu.get_active_mode().unwrap() {
-                    powersupplies::PsuMode::ConstantVoltage => println!("ConstantVoltage"),
-                    powersupplies::PsuMode::ConstantCurrent => println!("ConstantCurrent"),
-                };
-            }
-            Commands::SetVoltage { voltage } => {
-                psu.set_preset_voltage(*voltage).unwrap();
-            }
-            Commands::SetCurrent { current } => {
-                psu.set_preset_current(*current).unwrap();
-            }
+        } else {
+            eprintln!("Could not connect to PSU");
         }
     } else {
-        println!("There was no subcommand given. Starting GUI.");
+        eprintln!("There was no subcommand given. Starting GUI.");
         run_ui();
     }
 }

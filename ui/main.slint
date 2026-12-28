@@ -3,6 +3,7 @@ import { ComboBox, Button, VerticalBox, HorizontalBox, SpinBox, LineEdit, Standa
 
 export component ErrorDialog inherits Dialog {
     title: "Error";
+    icon: @image-url("assets/logo.png");
     in property <string> message: "An unexpected error occurred.";
     callback ok-clicked();
 
