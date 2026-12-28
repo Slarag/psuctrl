@@ -1,7 +1,8 @@
-mod powersupply;
+mod powersupplies;
 
+use crate::powersupplies::find_hcs33xx_serialport;
 use clap::Parser;
-use powersupply::{Hsc3302, PowerSupply};
+use powersupplies::{Hcs33xx, PowerSupply};
 use std::process::exit;
 
 #[derive(Parser)]
@@ -54,41 +55,20 @@ enum Commands {
     },
 }
 
-fn create_psu(args: &Cli) -> Hsc3302 {
-    if !args.port.is_empty() {
-        return Hsc3302::new(args.port.as_str());
-    }
-
-    let mut hsc3302_ports: Vec<String> = vec![];
-    match serialport::available_ports() {
-        Ok(ports) => {
-            for p in ports {
-                match p.port_type {
-                    serialport::SerialPortType::UsbPort(info) => {
-                        if (info.vid == 0x10c4) && (info.pid == 0xea60) {
-                            hsc3302_ports.push(p.port_name);
-                        }
-                    }
-                    _ => {}
+fn create_psu(args: &Cli) -> Hcs33xx {
+    match args.port.is_empty() {
+        false => Hcs33xx::new(args.port.as_str()),
+        true => {
+            let serial_ports = find_hcs33xx_serialport(serialport::available_ports());
+            match serial_ports {
+                Some(port) => Hcs33xx::new(port.as_str()),
+                None => {
+                    eprintln!("No HCS3302 found");
+                    exit(1);
                 }
             }
         }
-        Err(e) => {
-            eprintln!("{:?}", e);
-            eprintln!("Error listing serial ports");
-            exit(1);
-        }
-    };
-    if hsc3302_ports.len() == 0 {
-        eprintln!("No HSC3302 found");
-        exit(1);
     }
-    if hsc3302_ports.len() > 1 {
-        eprintln!("More than one HSC3302 found. Please specify the port with --port");
-        exit(1);
-    }
-    println!("Using HSC-3302 on {}", &hsc3302_ports[0]);
-    Hsc3302::new(&hsc3302_ports[0])
 }
 
 fn main() {
@@ -135,8 +115,8 @@ fn main() {
         }
         Some(Commands::GetMode) => {
             match psu.get_current_mode().unwrap() {
-                powersupply::PsuMode::ConstantVoltage => println!("ConstantVoltage"),
-                powersupply::PsuMode::ConstantCurrent => println!("ConstantCurrent"),
+                powersupplies::PsuMode::ConstantVoltage => println!("ConstantVoltage"),
+                powersupplies::PsuMode::ConstantCurrent => println!("ConstantCurrent"),
             };
         }
         Some(Commands::SetVoltage { voltage }) => {
@@ -166,7 +146,7 @@ fn main() {
     //         Ok(i) if (i < ports.len()) => {
     //             println!("You entered: {}", i);
     //             if i == 0 {
-    //                 let mut psu = Hsc3302::new(&ports[i].port_name);
+    //                 let mut psu = Hcs3302::new(&ports[i].port_name);
     //                 psu.switch_on().unwrap();
     //                 psu.set_preset_voltage(12.0).unwrap();
     //                 // sleep(Duration::from_secs(1));

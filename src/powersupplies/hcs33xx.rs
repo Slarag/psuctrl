@@ -2,46 +2,12 @@ use serialport;
 use std::io::Read;
 use std::time::Duration;
 
-pub enum PsuMode {
-    ConstantVoltage,
-    ConstantCurrent,
-}
+use crate::powersupplies::base::PowerSupply;
+use crate::powersupplies::hcs33xx_helpers::{parse_actual_values, parse_max_or_preset};
+use crate::powersupplies::{PsuError, PsuMode};
+// use std::io::{Read, Write};
 
-#[derive(Debug, PartialEq, Eq)]
-pub enum PsuError {
-    WriteError,
-    InvalidResponse,
-    InvalidValue,
-}
-
-impl From<std::num::ParseFloatError> for PsuError {
-    fn from(_: std::num::ParseFloatError) -> Self {
-        Self::InvalidResponse
-    }
-}
-
-// impl<E> From<E> for PsuError {
-//     fn from(value: E) -> Self {
-//         Self::InvalidResponse
-//     }
-// }
-
-pub trait PowerSupply {
-    fn switch_on(&mut self) -> Result<(), PsuError>;
-    fn switch_off(&mut self) -> Result<(), PsuError>;
-    fn is_on(&mut self) -> Result<bool, PsuError>;
-    fn set_preset_voltage(&mut self, voltage: f32) -> Result<(), PsuError>;
-    fn get_preset_voltage(&mut self) -> Result<f32, PsuError>;
-    fn get_actual_voltage(&mut self) -> Result<f32, PsuError>;
-    fn get_maximum_voltage(&mut self) -> Result<f32, PsuError>;
-    fn set_preset_current(&mut self, voltage: f32) -> Result<(), PsuError>;
-    fn get_preset_current(&mut self) -> Result<f32, PsuError>;
-    fn get_actual_current(&mut self) -> Result<f32, PsuError>;
-    fn get_maximum_current(&mut self) -> Result<f32, PsuError>;
-    fn get_current_mode(&mut self) -> Result<PsuMode, PsuError>;
-}
-
-pub struct Hsc3302 {
+pub struct Hcs33xx {
     port: Box<dyn serialport::SerialPort>,
     min_voltage: f32,
     max_voltage: f32,
@@ -49,13 +15,13 @@ pub struct Hsc3302 {
     max_current: f32,
 }
 
-impl Hsc3302 {
-    pub fn new(port_name: &str) -> Hsc3302 {
+impl Hcs33xx {
+    pub fn new(port_name: &str) -> Hcs33xx {
         let port = serialport::new(port_name, 9_600)
             .timeout(Duration::from_millis(1000))
             .open()
             .expect("Failed to open port");
-        let mut psu = Hsc3302 {
+        let mut psu = Hcs33xx {
             port,
             min_voltage: 0.0,
             max_voltage: 0.0,
@@ -124,32 +90,21 @@ impl Hsc3302 {
 
     fn get_maximum_values(&mut self) -> Result<(f32, f32), PsuError> {
         let response = self.run_command("GMAX")?;
-        let preset_voltage = response[..3].parse::<f32>()? / 10.0;
-        let preset_current = response[3..].parse::<f32>()? / 10.0;
-        Ok((preset_voltage, preset_current))
+        parse_max_or_preset(&response)
     }
 
     fn get_preset_values(&mut self) -> Result<(f32, f32), PsuError> {
         let response = self.run_command("GETS")?;
-        let preset_voltage = response[..3].parse::<f32>()? / 10.0;
-        let preset_current = response[3..].parse::<f32>()? / 10.0;
-        Ok((preset_voltage, preset_current))
+        parse_max_or_preset(&response)
     }
 
     fn get_actual_values(&mut self) -> Result<(f32, f32, PsuMode), PsuError> {
         let response = self.run_command("GETD")?;
-        let actual_voltage = response[..4].parse::<f32>()? / 100.0;
-        let actual_current = response[4..8].parse::<f32>()? / 100.0;
-        let mode = match &response[8..9] {
-            "0" => PsuMode::ConstantVoltage,
-            "1" => PsuMode::ConstantCurrent,
-            _ => return Err(PsuError::InvalidResponse),
-        };
-        Ok((actual_voltage, actual_current, mode))
+        parse_actual_values(&response)
     }
 }
 
-impl PowerSupply for Hsc3302 {
+impl PowerSupply for Hcs33xx {
     fn switch_on(&mut self) -> Result<(), PsuError> {
         self.run_write_command("SOUT0")
     }
