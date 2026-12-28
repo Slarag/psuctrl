@@ -1,0 +1,17 @@
+import { StandardButton } from "std-widgets.slint";
+
+export component ErrorDialog inherits Dialog {
+    title: "Error";
+    in property <string> message: "An unexpected error occurred.";
+    callback ok-clicked();
+
+    Text {
+        text: root.message;
+        wrap: word-wrap;
+    }
+
+    StandardButton {
+        kind: ok;
+        clicked => { root.ok-clicked(); }
+    }
+}

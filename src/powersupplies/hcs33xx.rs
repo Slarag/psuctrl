@@ -2,17 +2,14 @@ use serialport;
 use std::io::Read;
 use std::time::Duration;
 
-use crate::powersupplies::base::PowerSupply;
-use crate::powersupplies::hcs33xx_helpers::{parse_actual_values, parse_max_or_preset};
+use crate::powersupplies::base::{PsuMeasurement, PowerSupply, PsuPreset, PsuLimits};
+use crate::powersupplies::hcs33xx_helpers::{parse_actual_values, parse_max, parse_preset};
 use crate::powersupplies::{PsuError, PsuMode};
 // use std::io::{Read, Write};
 
 pub struct Hcs33xx {
     port: Box<dyn serialport::SerialPort>,
-    min_voltage: f32,
-    max_voltage: f32,
-    min_current: f32,
-    max_current: f32,
+    limits: Option<PsuLimits>,
 }
 
 impl Hcs33xx {
@@ -23,14 +20,9 @@ impl Hcs33xx {
             .expect("Failed to open port");
         let mut psu = Hcs33xx {
             port,
-            min_voltage: 0.0,
-            max_voltage: 0.0,
-            min_current: 0.0,
-            max_current: 0.0,
+            limits: None,
         };
-        let (max_voltage, max_current) = psu.get_maximum_values().unwrap();
-        psu.max_voltage = max_voltage;
-        psu.max_current = max_current;
+        psu.limits = Some(psu.get_limits().unwrap());
         psu
     }
 
@@ -87,21 +79,6 @@ impl Hcs33xx {
             _ => Err(PsuError::InvalidResponse),
         }
     }
-
-    fn get_maximum_values(&mut self) -> Result<(f32, f32), PsuError> {
-        let response = self.run_command("GMAX")?;
-        parse_max_or_preset(&response)
-    }
-
-    fn get_preset_values(&mut self) -> Result<(f32, f32), PsuError> {
-        let response = self.run_command("GETS")?;
-        parse_max_or_preset(&response)
-    }
-
-    fn get_actual_values(&mut self) -> Result<(f32, f32, PsuMode), PsuError> {
-        let response = self.run_command("GETD")?;
-        parse_actual_values(&response)
-    }
 }
 
 impl PowerSupply for Hcs33xx {
@@ -119,46 +96,61 @@ impl PowerSupply for Hcs33xx {
     }
 
     fn set_preset_voltage(&mut self, voltage: f32) -> Result<(), PsuError> {
-        if self.min_voltage > voltage || voltage > self.max_voltage {
-            return Err(PsuError::InvalidValue);
+        if let Some(limits) = self.limits.as_mut() {
+            if limits.min_voltage > voltage || voltage > limits.max_voltage {
+                return Err(PsuError::InvalidValue);
+            }
         }
         let cmd = format!("VOLT{:03.0}", voltage * 10.0);
         self.run_write_command(&cmd)
     }
 
     fn get_preset_voltage(&mut self) -> Result<f32, PsuError> {
-        Ok(self.get_preset_values()?.0)
+        Ok(self.get_preset()?.voltage)
     }
 
     fn get_actual_voltage(&mut self) -> Result<f32, PsuError> {
-        Ok(self.get_actual_values()?.0)
-    }
-
-    fn get_maximum_voltage(&mut self) -> Result<f32, PsuError> {
-        Ok(self.get_maximum_values()?.0)
+        Ok(self.measure()?.voltage)
     }
 
     fn set_preset_current(&mut self, current: f32) -> Result<(), PsuError> {
-        if self.min_current > current || current > self.max_current {
-            return Err(PsuError::InvalidValue);
+        if let Some(limits) = self.limits.as_mut() {
+            if limits.min_current > current || current > limits.max_current {
+                return Err(PsuError::InvalidValue);
+            }
         }
         let cmd = format!("CURR{:03.0}", current * 10.0);
         self.run_write_command(&cmd)
     }
 
     fn get_preset_current(&mut self) -> Result<f32, PsuError> {
-        Ok(self.get_preset_values()?.1)
+        Ok(self.get_preset()?.current)
     }
 
     fn get_actual_current(&mut self) -> Result<f32, PsuError> {
-        Ok(self.get_actual_values()?.1)
+        Ok(self.measure()?.current)
     }
 
-    fn get_maximum_current(&mut self) -> Result<f32, PsuError> {
-        Ok(self.get_maximum_values()?.1)
+    fn get_active_mode(&mut self) -> Result<PsuMode, PsuError> {
+        Ok(self.measure()?.mode)
     }
 
-    fn get_current_mode(&mut self) -> Result<PsuMode, PsuError> {
-        Ok(self.get_actual_values()?.2)
+    fn get_preset(&mut self) -> Result<PsuPreset, PsuError> {
+        let response = self.run_command("GETS")?;
+        parse_preset(&response)
+    }
+
+    fn measure(&mut self) -> Result<PsuMeasurement, PsuError> {
+        let response = self.run_command("GETD")?;
+        parse_actual_values(&response)
+    }
+
+    fn get_limits(&mut self) -> Result<PsuLimits, PsuError> {
+        if let Some(limits) = self.limits.as_mut() {
+            Ok(limits.clone())
+        } else {
+            let response = self.run_command("GMAX")?;
+            parse_max(&response)
+        }
     }
 }

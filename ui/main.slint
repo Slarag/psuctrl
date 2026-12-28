@@ -1,0 +1,162 @@
+import { ComboBox, Button, VerticalBox, HorizontalBox, SpinBox, LineEdit, StandardButton } from "std-widgets.slint";
+//import { ErrorDialog } from "./error_dialog.slint";
+
+export component ErrorDialog inherits Dialog {
+    title: "Error";
+    in property <string> message: "An unexpected error occurred.";
+    callback ok-clicked();
+
+    Text {
+        text: root.message;
+        wrap: word-wrap;
+    }
+
+    StandardButton {
+        kind: ok;
+        clicked => { root.ok-clicked(); }
+    }
+}
+
+export component MainWindow inherits Window {
+    title: "PSUCtrl";
+    icon: @image-url("assets/logo.png");
+
+    in-out property <[string]> available_serialports: [];
+    property <string> selected_port: "";
+    property <float> preset-voltage-entry: 1;
+    property <float> preset-current-entry;
+    in property <float> preset-voltage;
+    in property <float> preset-current;
+    in property <float> actual-voltage;
+    in property <float> actual-current;
+    in property <float> min-voltage;
+    in property <float> max-voltage;
+    in property <float> min-current;
+    in property <float> max-current;
+    in property <string> mode;
+    in-out property <bool> is_connected: false;
+
+    callback refresh-serialports() -> [string];
+    callback connect(string);
+    callback disconnect();
+    callback set_voltage(float);
+    callback set_current(float);
+
+    VerticalBox {
+        HorizontalBox {
+            ComboBox {
+                model: root.available_serialports;
+                enabled: !root.is_connected;
+                selected(current-value) => {
+                    root.selected_port = current-value;
+                }
+            }
+            Button {
+                text: "Refresh";
+                clicked => {
+                    root.available_serialports = root.refresh-serialports()
+                }
+                enabled: !root.is_connected;
+            }
+            Button {
+                text: root.is_connected? "Disconnect" : "Connect";
+                clicked => {
+                    root.is_connected? root.disconnect() : root.connect(selected_port)
+                }
+            }
+        }
+
+        GridLayout {
+            spacing: 5px;
+            Row {
+                Text { text: ""; }
+                Text { text: "Actual"; }
+                Text { text: "Preset"; }
+            }
+            Row {
+                Text { text: "Voltage:"; }
+                Text {
+                    text: actual-voltage.to-precision(2) + "V";
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: preset-voltage.to-precision(1) + "V";
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                HorizontalBox {
+                    LineEdit  {
+                        input-type: InputType.decimal;
+                        text: root.preset-voltage-entry.to-precision(2);
+                        enabled: root.is_connected;
+
+                        edited(text) => {
+                            if (text.is-float()) {
+                                root.preset-voltage-entry = text.to-float();
+                            }
+                        }
+                    }
+                    Button {
+                        text: "Set";
+                        enabled: root.is_connected;
+                        clicked => {
+                            root.set_voltage(preset-voltage-entry)
+                        }
+                    }
+                }
+            }
+            Row {
+                Text { text: "Current:"; }
+                Text {
+                    text: actual-current.to-precision(2) + "A";
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: preset-current.to-precision(1) + "A";
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                HorizontalBox {
+                    LineEdit  {
+                        input-type: InputType.decimal;
+                        text: root.preset-current-entry.to-precision(2);
+                        enabled: root.is_connected;
+
+                        edited(text) => {
+                            if (text.is-float()) {
+                                root.preset-current-entry = text.to-float();
+                            }
+                        }
+                    }
+                    Button {
+                        text: "Set";
+                        enabled: root.is_connected;
+                        clicked => {
+                            root.set_current(preset-current-entry)
+                        }
+                    }
+                }
+            }
+            Row {
+                Text { text: "Power:"; }
+                Text {
+                    text: (actual-voltage * actual-current).to-precision(2) + "W";
+                    colspan: 2;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+            Row {
+                Text { text: "Mode:"; }
+                Text {
+                    text: mode;
+                    colspan: 2;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}
