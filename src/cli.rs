@@ -1,7 +1,11 @@
 use clap::Parser;
 
 #[derive(Parser)]
-#[command(version, about, long_about = "If run without arguments, the program will start in GUI mode.")]
+#[command(
+    version,
+    about,
+    long_about = "If run without arguments, the program will start in GUI mode."
+)]
 pub struct Cli {
     #[arg(
         long,

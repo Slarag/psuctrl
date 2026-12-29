@@ -1,6 +1,6 @@
+use crate::powersupplies::base::{PsuLimits, PsuMeasurement, PsuPreset};
 use crate::powersupplies::{PsuError, PsuMode};
 use serialport;
-use crate::powersupplies::base::{PsuMeasurement, PsuPreset, PsuLimits};
 
 pub fn find_hcs33xx_serialport(
     available_ports: serialport::Result<Vec<serialport::SerialPortInfo>>,
@@ -44,7 +44,7 @@ pub fn parse_max(response: &str) -> Result<PsuLimits, PsuError> {
     }
     let max_voltage = response[..3].parse::<f32>()? / 10.0;
     let max_current = response[3..].parse::<f32>()? / 10.0;
-    Ok(PsuLimits{
+    Ok(PsuLimits {
         max_voltage,
         max_current,
         min_current: 0.0,
@@ -58,7 +58,7 @@ pub fn parse_preset(response: &str) -> Result<PsuPreset, PsuError> {
     }
     let voltage = response[..3].parse::<f32>()? / 10.0;
     let current = response[3..].parse::<f32>()? / 10.0;
-    Ok(PsuPreset {voltage, current})
+    Ok(PsuPreset { voltage, current })
 }
 
 pub fn parse_actual_values(response: &str) -> Result<PsuMeasurement, PsuError> {
@@ -72,7 +72,11 @@ pub fn parse_actual_values(response: &str) -> Result<PsuMeasurement, PsuError> {
         "1" => PsuMode::ConstantCurrent,
         _ => return Err(PsuError::InvalidResponse),
     };
-    Ok(PsuMeasurement {voltage, current, mode })
+    Ok(PsuMeasurement {
+        voltage,
+        current,
+        mode,
+    })
 }
 
 #[cfg(test)]

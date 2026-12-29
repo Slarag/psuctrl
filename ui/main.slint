@@ -1,30 +1,16 @@
-import { ComboBox, Button, VerticalBox, HorizontalBox, SpinBox, LineEdit, StandardButton } from "std-widgets.slint";
-//import { ErrorDialog } from "./error_dialog.slint";
+import { ComboBox, Button, VerticalBox, HorizontalBox, SpinBox, LineEdit, Switch } from "std-widgets.slint";
+import { ErrorDialog } from "./error-dialog.slint";
+import { AboutDialog } from "./about-dialog.slint";
 
-export component ErrorDialog inherits Dialog {
-    title: "Error";
-    icon: @image-url("assets/logo.png");
-    in property <string> message: "An unexpected error occurred.";
-    callback ok-clicked();
-
-    Text {
-        text: root.message;
-        wrap: word-wrap;
-    }
-
-    StandardButton {
-        kind: ok;
-        clicked => { root.ok-clicked(); }
-    }
-}
+export {ErrorDialog}
+export {AboutDialog}
 
 export component MainWindow inherits Window {
     title: "PSUCtrl";
     icon: @image-url("assets/logo.png");
 
     in-out property <[string]> available_serialports: [];
-    property <string> selected_port: "";
-    property <float> preset-voltage-entry: 1;
+    property <float> preset-voltage-entry;
     property <float> preset-current-entry;
     in property <float> preset-voltage;
     in property <float> preset-current;
@@ -35,6 +21,7 @@ export component MainWindow inherits Window {
     in property <float> min-current;
     in property <float> max-current;
     in property <string> mode;
+    in property <bool> is-output-on;
     in-out property <bool> is_connected: false;
 
     callback refresh-serialports() -> [string];
@@ -42,15 +29,29 @@ export component MainWindow inherits Window {
     callback disconnect();
     callback set_voltage(float);
     callback set_current(float);
+    callback set_output(bool);
+    callback show_about();
+
+    MenuBar {
+        Menu {
+            title: "Help";
+
+            MenuItem {
+                title: "About";
+//                role: about;
+
+                activated => {
+                    root.show-about();
+                }
+            }
+        }
+    }
 
     VerticalBox {
         HorizontalBox {
-            ComboBox {
+            port-selector:= ComboBox {
                 model: root.available_serialports;
                 enabled: !root.is_connected;
-                selected(current-value) => {
-                    root.selected_port = current-value;
-                }
             }
             Button {
                 text: "Refresh";
@@ -62,7 +63,7 @@ export component MainWindow inherits Window {
             Button {
                 text: root.is_connected? "Disconnect" : "Connect";
                 clicked => {
-                    root.is_connected? root.disconnect() : root.connect(selected_port)
+                    root.is_connected? root.disconnect() : root.connect(port-selector.current-value)
                 }
             }
         }
@@ -77,19 +78,19 @@ export component MainWindow inherits Window {
             Row {
                 Text { text: "Voltage:"; }
                 Text {
-                    text: actual-voltage.to-precision(2) + "V";
+                    text: actual-voltage.to-fixed(2) + "V";
                     horizontal-alignment: center;
                     vertical-alignment: center;
                 }
                 Text {
-                    text: preset-voltage.to-precision(1) + "V";
+                    text: preset-voltage.to-fixed(1) + "V";
                     horizontal-alignment: center;
                     vertical-alignment: center;
                 }
                 HorizontalBox {
                     LineEdit  {
                         input-type: InputType.decimal;
-                        text: root.preset-voltage-entry.to-precision(2);
+                        text: root.preset-voltage-entry.to-fixed(2);
                         enabled: root.is_connected;
 
                         edited(text) => {
@@ -110,19 +111,19 @@ export component MainWindow inherits Window {
             Row {
                 Text { text: "Current:"; }
                 Text {
-                    text: actual-current.to-precision(2) + "A";
+                    text: actual-current.to-fixed(2) + "A";
                     horizontal-alignment: center;
                     vertical-alignment: center;
                 }
                 Text {
-                    text: preset-current.to-precision(1) + "A";
+                    text: preset-current.to-fixed(1) + "A";
                     horizontal-alignment: center;
                     vertical-alignment: center;
                 }
                 HorizontalBox {
                     LineEdit  {
                         input-type: InputType.decimal;
-                        text: root.preset-current-entry.to-precision(2);
+                        text: root.preset-current-entry.to-fixed(2);
                         enabled: root.is_connected;
 
                         edited(text) => {
@@ -143,7 +144,7 @@ export component MainWindow inherits Window {
             Row {
                 Text { text: "Power:"; }
                 Text {
-                    text: (actual-voltage * actual-current).to-precision(2) + "W";
+                    text: (actual-voltage * actual-current).to-fixed(2) + "W";
                     colspan: 2;
                     horizontal-alignment: center;
                     vertical-alignment: center;
@@ -156,6 +157,22 @@ export component MainWindow inherits Window {
                     colspan: 2;
                     horizontal-alignment: center;
                     vertical-alignment: center;
+                }
+            }
+            Row {
+                Text { text: "Output:"; }
+                Text {
+                    text: root.is-output-on? "ON" : "OFF";
+                    colspan: 2;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                Switch {
+                    enabled: root.is_connected;
+                    checked: root.is-output-on;
+                    toggled() => {
+                        root.set_output(self.checked)
+                    }
                 }
             }
         }

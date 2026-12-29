@@ -2,10 +2,10 @@ use serialport;
 use std::io::Read;
 use std::time::Duration;
 
-use crate::powersupplies::base::{PsuMeasurement, PowerSupply, PsuPreset, PsuLimits};
+use crate::powersupplies::PsuError::TransportError;
+use crate::powersupplies::base::{PowerSupply, PsuLimits, PsuMeasurement, PsuPreset};
 use crate::powersupplies::hcs33xx_helpers::{parse_actual_values, parse_max, parse_preset};
 use crate::powersupplies::{PsuError, PsuMode};
-use crate::powersupplies::PsuError::TransportError;
 // use std::io::{Read, Write};
 
 pub struct Hcs33xx {
@@ -18,11 +18,8 @@ impl Hcs33xx {
         let port = serialport::new(port_name, 9_600)
             .timeout(Duration::from_millis(1000))
             .open()?;
-            // .expect("Failed to open port");
-        let mut psu = Hcs33xx {
-            port,
-            limits: None,
-        };
+        // .expect("Failed to open port");
+        let mut psu = Hcs33xx { port, limits: None };
         psu.limits = Some(psu.get_limits()?);
         Ok(psu)
     }
@@ -45,7 +42,7 @@ impl Hcs33xx {
                     break;
                 }
                 // Err(e) => return Err(e.into()),
-                Err(_) => return Err(TransportError)
+                Err(_) => return Err(TransportError),
             }
         }
         let response = String::from_utf8(response).unwrap();

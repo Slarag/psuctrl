@@ -2,13 +2,13 @@ mod cli;
 mod controller;
 mod powersupplies;
 
-use crate::powersupplies::{find_hcs33xx_serialport, PsuError};
-use clap::Parser;
 use crate::cli::{Cli, Commands};
-use crate::powersupplies::{Hcs33xx, PowerSupply};
-use slint::{SharedString};
-use std::process::exit;
 use crate::controller::run_ui;
+use crate::powersupplies::{Hcs33xx, PowerSupply};
+use crate::powersupplies::{PsuError, find_hcs33xx_serialport};
+use clap::Parser;
+use slint::SharedString;
+use std::process::exit;
 
 fn create_psu(args: &Cli) -> Result<Hcs33xx, PsuError> {
     match args.port.is_empty() {
